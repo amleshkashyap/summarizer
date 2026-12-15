@@ -1,0 +1,56 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  faiss:
+    build: ./vector
+    environment:
+      INDEX_DIR: /var/lib/faiss
+      COLLECTION: ${VECTOR_COLLECTION:-governance-documents}
+      EMBEDDING_MODEL_PATH: ${EMBEDDING_MODEL_PATH:-sentence-transformers/all-MiniLM-L6-v2}
+      VECTOR_DIMENSION: ${VECTOR_DIMENSION:-384}
+    ports: ["8001:8001"]
+    volumes:
+      - faiss-data:/var/lib/faiss
+      - ${EMBEDDING_CACHE_DIR:-./.data/huggingface}:/root/.cache/huggingface
+  app:
+    build: .
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+      VECTOR_URL: http://faiss:8001
+      LLM_BASE_URL: http://host.docker.internal:8080/v1
+      LLM_AUTO_START: "false"
+      DOCUMENTS_DIR: /app/data/inbox
+      REPORTS_DIR: /app/data/reports
+      NOTES_DIR: /app/data/boss-notes
+      DRAFTS_DIR: /app/data/drafts
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    ports: ["3000:3000"]
+    volumes:
+      - ./data/inbox:/app/data/inbox
+      - ./data/reports:/app/data/reports
+      - ./data/boss-notes:/app/data/boss-notes
+      - ./data/drafts:/app/data/drafts
+    depends_on:
+      redis:
+        condition: service_healthy
+      faiss:
+        condition: service_started
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    profiles: ["telemetry"]
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./vector/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports: ["4317:4317", "4318:4318", "9464:9464"]
+volumes:
+  redis-data:
+  faiss-data:
