@@ -11,6 +11,7 @@ function percentile(values, p) {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
 }
+
 async function measure(name, fn, iterations = 20) {
   const samples = [];
   for (let i = 0; i < iterations; i++) {

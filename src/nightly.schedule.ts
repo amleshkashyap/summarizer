@@ -14,16 +14,48 @@ export class NightlySchedule {
   constructor(private readonly orchestrator: OrchestratorService) {}
 
   async onModuleInit() {
-    await this.connection.connect().catch((err) => this.logger.error(`Queue Redis connect failed: ${err.message}`));
-    this.worker = new Worker(process.env.QUEUE_NAME ?? 'governance-nightly', async (job: Job<{ day?: string }>) => this.orchestrator.run(job.data.day), { connection: this.connection, concurrency: 1 });
+    await this.connection
+        .connect()
+        .catch((err) => this.logger.error(`Queue Redis connect failed: ${err.message}`));
+
+    this.worker = new Worker(
+        process.env.QUEUE_NAME ?? 'governance-nightly',
+        async (job: Job<{ day?: string }>) => this.orchestrator.run(job.data.day), { connection: this.connection, concurrency: 1 }
+    );
+
     this.worker.on('failed', (job, err) => this.logger.error(`Nightly job ${job?.id} failed: ${err.message}`));
-    if (process.env.RUN_ON_START === 'true') await this.enqueue(localDay());
+
+    if (process.env.RUN_ON_START === 'true') {
+      await this.enqueue(localDay());
+    }
   }
+
   @Cron(process.env.NIGHTLY_CRON ?? '45 23 * * *', { timeZone: process.env.APP_TIMEZONE ?? 'Asia/Kolkata' })
-  async enqueueNightly() { await this.enqueue(localDay()); }
+  async enqueueNightly() {
+    await this.enqueue(localDay());
+  }
+
   async enqueue(day: string) {
-    await this.queue.add('daily-briefing', { day }, { jobId: `briefing-${day}`, attempts: 3, backoff: { type: 'exponential', delay: 30000 }, removeOnComplete: 30, removeOnFail: 100 });
+    await this.queue.add(
+        'daily-briefing',
+        { day },
+        {
+          jobId: `briefing-${day}`,
+          attempts: 3,
+          backoff: {
+            type: 'exponential',
+            delay: 30000
+          },
+          removeOnComplete: 30,
+          removeOnFail: 100
+        }
+    );
     this.logger.log(`Queued nightly briefing for ${day}`);
   }
-  async onModuleDestroy() { await this.worker?.close(); await this.queue.close(); await this.connection.quit().catch(() => undefined); }
+
+  async onModuleDestroy() {
+    await this.worker?.close();
+    await this.queue.close();
+    await this.connection.quit().catch(() => undefined);
+  }
 }

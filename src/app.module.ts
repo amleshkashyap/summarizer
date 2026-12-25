@@ -10,8 +10,19 @@ import { OrchestratorService } from './orchestrator.service';
 import { NightlySchedule } from './nightly.schedule';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env'] }), ScheduleModule.forRoot()],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env'] }),
+    ScheduleModule.forRoot()
+  ],
+
   controllers: [AppController],
-  providers: [RedisService, LlmService, VectorService, IngestionService, OrchestratorService, NightlySchedule],
+  providers: [
+    RedisService,
+    LlmService,
+    VectorService,
+    IngestionService,
+    OrchestratorService,
+    NightlySchedule
+  ],
 })
 export class AppModule {}
